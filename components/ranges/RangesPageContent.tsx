@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useReducer, useState } from "react";
 import type { SortingState } from "@tanstack/react-table";
+import { useQueryClient } from "@tanstack/react-query";
 import { ActiveFilterChips } from "@/components/ranges/ActiveFilterChips";
 import { ExportProgressBanner } from "@/components/ranges/ExportProgressBanner";
 import { ImportProgressCard } from "@/components/ranges/ImportProgressCard";
@@ -10,36 +11,24 @@ import { RangesTable } from "@/components/ranges/RangesTable";
 import { AppToast } from "@/components/ui/app-toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useFacetsQuery } from "@/hooks/useFacetsQuery";
-import { useImportStart, useImportStatus } from "@/hooks/useImportStatus";
+import { useImportTracker } from "@/hooks/useImportTracker";
+import { useRangesExport } from "@/hooks/useRangesExport";
 import { useRangesInfiniteQuery } from "@/hooks/useRangesQuery";
+import { useRangesUrlSync } from "@/hooks/useRangesUrlSync";
 import { useGlobalSummaryQuery, useSummaryQuery } from "@/hooks/useSummaryQuery";
+import { getErrorUserMessage } from "@/lib/api/apiClientError";
 import { hasActiveFilters } from "@/lib/filters/hasActiveFilters";
-import { removeArrayFilterValue } from "@/lib/filters/removeArrayFilterValue";
-import {
-  canResetRangesTable,
-  initialTableState,
-  rangesTableReducer,
-  type RangesTableState,
-} from "@/lib/table/rangesTableState";
-import { buildFilterParams, mapFetchResponseError } from "@/lib/api/client";
-import {
-  getErrorUserMessage,
-  isApiErrorCode,
-} from "@/lib/api/apiClientError";
-import {
-  EXPORT_ASYNC_THRESHOLD,
-  EXPORT_ROW_WARN_THRESHOLD,
-} from "@/lib/export/exportLimits";
 import { mergeDebouncedTextFilters } from "@/lib/filters/mergeDebouncedTextFilters";
+import { removeArrayFilterValue } from "@/lib/filters/removeArrayFilterValue";
 import {
   normalizeRangesSort,
   sortFromSingleColumn,
 } from "@/lib/sort/normalizeRangesSort";
 import {
-  buildRangesPageSearchParams,
-  parseRangesTableFromSearchParams,
-  parseDatasetFromSearchParams,
-} from "@/lib/url/rangesPageUrl";
+  canResetRangesTable,
+  initialTableState,
+  rangesTableReducer,
+} from "@/lib/table/rangesTableState";
 import {
   serializeDatasetParam,
   type DatasetRef,
@@ -52,10 +41,8 @@ import {
   type SortableColumn,
   type SummaryResponse,
 } from "@/packages/shared/contracts/filters.schema";
-import { useQueryClient } from "@tanstack/react-query";
-import { queryKeys } from "@/lib/query/queryKeys";
 
-const FACET_FILTER_FIELDS: ReadonlyArray<typeof FACET_COLUMNS[number]> =
+const FACET_FILTER_FIELDS: ReadonlyArray<(typeof FACET_COLUMNS)[number]> =
   FACET_COLUMNS;
 
 function clearFacetSearchField(
@@ -68,49 +55,30 @@ function clearFacetSearchField(
   return next;
 }
 
-function readInitialTableState(): RangesTableState {
-  if (typeof window === "undefined") return initialTableState;
-  const params = new URLSearchParams(window.location.search);
-  const parsed = parseRangesTableFromSearchParams(params);
-  return parsed ?? initialTableState;
-}
-
-function readInitialDataset(): DatasetRef {
-  if (typeof window === "undefined") return { kind: "current" };
-  return parseDatasetFromSearchParams(
-    new URLSearchParams(window.location.search)
-  );
-}
-
 export function RangesPageContent() {
-  const [state, dispatch] = useReducer(
-    rangesTableReducer,
-    initialTableState,
-    readInitialTableState
-  );
+  const [state, dispatch] = useReducer(rangesTableReducer, initialTableState);
   const [facetSearch, setFacetSearch] = useState<Record<string, string>>({});
-  const [trackedJobId, setTrackedJobId] = useState<string | null>(null);
-  const [dismissedJobId, setDismissedJobId] = useState<string | null>(null);
   const [rangesResetKey, setRangesResetKey] = useState(0);
-  const [selectedDataset, setSelectedDataset] = useState<DatasetRef>(
-    readInitialDataset
-  );
+  const [selectedDataset, setSelectedDataset] = useState<DatasetRef>({
+    kind: "current",
+  });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastVariant, setToastVariant] = useState<"success" | "error">(
     "success"
   );
-  const [isExporting, setIsExporting] = useState(false);
-  const [exportJobId, setExportJobId] = useState<string | null>(null);
-  const [exportProgress, setExportProgress] = useState<{
-    status: string;
-    rowsWritten: number;
-    totalRows: number;
-  } | null>(null);
-  const exportAbortRef = useRef<AbortController | null>(null);
   const queryClient = useQueryClient();
-  const prevImportStatus = useRef<string | undefined>(undefined);
-  const urlSyncedRef = useRef(false);
-  const urlHistoryInitializedRef = useRef(false);
+
+  const showToast = useCallback(
+    (message: string, variant: "success" | "error") => {
+      setToastVariant(variant);
+      setToastMessage(message);
+    },
+    []
+  );
+
+  const incrementResetKey = useCallback(() => {
+    setRangesResetKey((key) => key + 1);
+  }, []);
 
   const otherTextDebounced = useDebouncedValue(
     {
@@ -121,17 +89,14 @@ export function RangesPageContent() {
     300
   );
   const phoneDebounced = useDebouncedValue(state.filters.phoneNumber, 500);
-
-  const textDebounced = {
-    ...otherTextDebounced,
-    phoneNumber: phoneDebounced,
-  };
-
   const debouncedFacetSearch = useDebouncedValue(facetSearch, 300);
 
   const debouncedFilters: FiltersDTO = mergeDebouncedTextFilters(
     state.filters,
-    textDebounced
+    {
+      ...otherTextDebounced,
+      phoneNumber: phoneDebounced,
+    }
   );
 
   const debouncedFiltersKey = JSON.stringify(debouncedFilters);
@@ -171,30 +136,6 @@ export function RangesPageContent() {
     dataset: selectedDataset,
   });
 
-  const importStart = useImportStart();
-  const importStatus = useImportStatus(trackedJobId);
-
-  const trackedImport = importStatus.data?.jobId === trackedJobId
-    ? importStatus.data
-    : undefined;
-
-  const importJobActive =
-    Boolean(trackedImport?.jobId) &&
-    (trackedImport?.status === "running" ||
-      trackedImport?.status === "pending");
-
-  const isImporting = importJobActive || importStart.isPending;
-
-  const showImportProgress =
-    Boolean(trackedJobId) &&
-    Boolean(trackedImport?.progress) &&
-    dismissedJobId !== trackedJobId &&
-    (trackedImport?.status === "pending" ||
-      trackedImport?.status === "running" ||
-      trackedImport?.status === "completed" ||
-      trackedImport?.status === "failed" ||
-      trackedImport?.status === "skipped");
-
   const mergedSummary: SummaryResponse | undefined =
     globalSummaryQuery.data?.global
       ? {
@@ -230,158 +171,47 @@ export function RangesPageContent() {
         ? getErrorUserMessage(globalSummaryQuery.error, "Ошибка загрузки KPI")
         : undefined;
 
-  useEffect(() => {
-    urlSyncedRef.current = true;
-  }, []);
+  const datasetError =
+    rangesQuery.error ??
+    globalSummaryQuery.error ??
+    (filtersActive ? filteredSummaryQuery.error : undefined);
 
-  const sortQueryKey = serializeSort(sortingForQuery);
-
-  useEffect(() => {
-    if (!urlSyncedRef.current) return;
-    const params = buildRangesPageSearchParams(
-      debouncedFilters,
-      sortingForQuery,
-      selectedDataset
-    );
-    const qs = params.toString();
-    const next = qs
-      ? `${window.location.pathname}?${qs}`
-      : window.location.pathname;
-    const current = window.location.pathname + window.location.search;
-    if (current !== next) {
-      const hadAsOf = new URLSearchParams(window.location.search).has("asOf");
-      if (urlHistoryInitializedRef.current && !hadAsOf) {
-        window.history.pushState(null, "", next);
-      } else {
-        window.history.replaceState(null, "", next);
-      }
-    }
-    urlHistoryInitializedRef.current = true;
-  }, [debouncedFilters, sortQueryKey, sortingForQuery, selectedDataset]);
-
-  useEffect(() => {
-    const handlePopState = () => {
-      const searchParams = new URLSearchParams(window.location.search);
-      const parsed = parseRangesTableFromSearchParams(searchParams);
-      const dataset = parseDatasetFromSearchParams(searchParams);
-      if (parsed) {
-        dispatch({ type: "SET_FILTERS", filters: parsed.filters });
-        dispatch({ type: "SET_SORTING", sorting: parsed.sorting });
-      } else {
-        dispatch({ type: "RESET_ALL" });
-      }
-      setSelectedDataset(dataset);
-      setRangesResetKey((key) => key + 1);
-      queryClient.removeQueries({ queryKey: ["ranges"] });
-
-      if (!searchParams.has("asOf")) return;
-      searchParams.delete("asOf");
-      const qs = searchParams.toString();
-      const next = qs
-        ? `${window.location.pathname}?${qs}`
-        : window.location.pathname;
-      window.history.replaceState(null, "", next);
-    };
-
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, [queryClient]);
-
-  useEffect(() => {
-    const data = importStatus.data;
-    if (!data?.jobId || trackedJobId) return;
-    if (data.status === "pending" || data.status === "running") {
-      setTrackedJobId(data.jobId);
-    }
-  }, [importStatus.data, trackedJobId]);
-
-  useEffect(() => {
-    const data = trackedImport;
-    if (!data?.jobId || data.jobId !== trackedJobId) return;
-
-    const status = data.status;
-    if (
-      status &&
-      status !== prevImportStatus.current &&
-      (status === "completed" || status === "skipped")
-    ) {
-      queryClient.invalidateQueries({ queryKey: ["ranges"] });
-      queryClient.invalidateQueries({ queryKey: ["facets"] });
-      queryClient.invalidateQueries({ queryKey: ["summary"] });
-      queryClient.invalidateQueries({ queryKey: ["datasets"] });
-      queryClient.invalidateQueries({ queryKey: queryKeys.storage() });
-    }
-
-    prevImportStatus.current = status;
-  }, [trackedImport, trackedJobId, queryClient]);
-
-  useEffect(() => {
-    if (trackedImport?.status !== "completed" && trackedImport?.status !== "skipped") return;
-    if (trackedImport.jobId !== trackedJobId) return;
-
-    const timer = window.setTimeout(() => {
-      setDismissedJobId(trackedJobId);
-    }, 8000);
-
-    return () => window.clearTimeout(timer);
-  }, [trackedImport?.status, trackedImport?.jobId, trackedJobId]);
-
-  useEffect(() => {
-    if (selectedDataset.kind !== "diff") return;
-
-    const datasetError =
-      rangesQuery.error ??
-      globalSummaryQuery.error ??
-      (filtersActive ? filteredSummaryQuery.error : undefined);
-    if (!datasetError) return;
-
-    if (!isApiErrorCode(datasetError, "DATASET_NOT_FOUND")) return;
-
-    setSelectedDataset({ kind: "current" });
-    setRangesResetKey((key) => key + 1);
-    setToastVariant("success");
-    setToastMessage("Снимок расхождений не найден, показан текущий датасет");
-    queryClient.removeQueries({ queryKey: ["ranges"] });
-
-    const params = buildRangesPageSearchParams(
-      debouncedFilters,
-      sortingForQuery,
-      { kind: "current" }
-    );
-    const qs = params.toString();
-    const next = qs
-      ? `${window.location.pathname}?${qs}`
-      : window.location.pathname;
-    window.history.replaceState(null, "", next);
-  }, [
-    selectedDataset.kind,
-    rangesQuery.error,
-    globalSummaryQuery.error,
-    filteredSummaryQuery.error,
-    filtersActive,
+  useRangesUrlSync({
     debouncedFilters,
     sortingForQuery,
-    queryClient,
-  ]);
+    selectedDataset,
+    setSelectedDataset,
+    dispatch,
+    onResetRangesCache: incrementResetKey,
+    datasetError,
+    onToast: showToast,
+  });
 
-  const handleLoadData = async () => {
-    try {
-      const result = await importStart.mutateAsync();
-      setDismissedJobId(null);
-      setTrackedJobId(result.jobId);
-    } catch (error) {
-      setToastVariant("error");
-      setToastMessage(
-        getErrorUserMessage(error, "Не удалось запустить загрузку данных.")
-      );
-    }
-  };
+  const {
+    trackedImport,
+    isImporting,
+    showImportProgress,
+    importStatusError,
+    handleLoadData,
+    handleDismissImportProgress,
+  } = useImportTracker({ onToast: showToast });
 
-  const handleDismissImportProgress = () => {
-    if (trackedJobId) {
-      setDismissedJobId(trackedJobId);
-    }
-  };
+  const exportCount = filtersActive
+    ? mergedSummary?.filtered.rangeCount
+    : mergedSummary?.global.rangeCount;
+
+  const {
+    isExporting,
+    exportProgress,
+    handleExport,
+    handleCancelExport,
+    dismissExportProgress,
+  } = useRangesExport({
+    debouncedFilters,
+    datasetParam,
+    exportCount,
+    onToast: showToast,
+  });
 
   const handleFilterChange = (
     field: keyof FiltersDTO,
@@ -389,7 +219,9 @@ export function RangesPageContent() {
   ) => {
     dispatch({ type: "SET_FILTER", field, value });
     if (
-      FACET_FILTER_FIELDS.includes(field as typeof FACET_FILTER_FIELDS[number]) &&
+      FACET_FILTER_FIELDS.includes(
+        field as (typeof FACET_FILTER_FIELDS)[number]
+      ) &&
       Array.isArray(value) &&
       value.length === 0
     ) {
@@ -427,165 +259,15 @@ export function RangesPageContent() {
     dispatch({ type: "RESET_ALL" });
     setFacetSearch({});
     setSelectedDataset({ kind: "current" });
-    setRangesResetKey((key) => key + 1);
+    incrementResetKey();
     queryClient.removeQueries({ queryKey: ["ranges"] });
     window.history.replaceState(null, "", window.location.pathname);
   };
 
   const handleDatasetChange = (dataset: DatasetRef) => {
     setSelectedDataset(dataset);
-    setRangesResetKey((key) => key + 1);
+    incrementResetKey();
     queryClient.removeQueries({ queryKey: ["ranges"] });
-  };
-
-  const downloadExportFile = (href: string) => {
-    const link = document.createElement("a");
-    link.href = href;
-    link.download = "ranges-export.xlsx";
-    link.click();
-  };
-
-  const pollExportJob = async (jobId: string, totalRows: number) => {
-    setExportJobId(jobId);
-    setExportProgress({
-      status: "pending",
-      rowsWritten: 0,
-      totalRows,
-    });
-
-    while (true) {
-      await new Promise((r) => window.setTimeout(r, 1000));
-      const statusRes = await fetch(`/api/export/jobs/${jobId}`);
-      if (!statusRes.ok) {
-        const mapped = await mapFetchResponseError(statusRes);
-        throw new Error(mapped.userMessage);
-      }
-      const statusJson = (await statusRes.json()) as {
-        status: string;
-        rowsWritten: number;
-        totalRows: number;
-        errorMessage?: string | null;
-      };
-      setExportProgress({
-        status: statusJson.status,
-        rowsWritten: statusJson.rowsWritten,
-        totalRows: statusJson.totalRows || totalRows,
-      });
-
-      if (statusJson.status === "completed") {
-        downloadExportFile(`/api/export/jobs/${jobId}/download`);
-        setToastVariant("success");
-        setToastMessage("Экспорт XLSX завершён");
-        return;
-      }
-      if (statusJson.status === "failed") {
-        throw new Error(
-          statusJson.errorMessage || "Не удалось сформировать XLSX"
-        );
-      }
-      if (statusJson.status === "cancelled") {
-        setToastVariant("error");
-        setToastMessage("Экспорт отменён");
-        return;
-      }
-    }
-  };
-
-  const handleCancelExport = async () => {
-    exportAbortRef.current?.abort();
-    if (exportJobId) {
-      await fetch(`/api/export/jobs/${exportJobId}/cancel`, { method: "POST" });
-      setExportProgress((prev) =>
-        prev ? { ...prev, status: "cancelled" } : prev
-      );
-    }
-    setIsExporting(false);
-  };
-
-  const handleExport = async () => {
-    const exportCount = filtersActive
-      ? mergedSummary?.filtered.rangeCount
-      : mergedSummary?.global.rangeCount;
-
-    if (
-      exportCount != null &&
-      exportCount > EXPORT_ROW_WARN_THRESHOLD &&
-      !window.confirm(
-        `Будет выгружено ${exportCount.toLocaleString("ru-RU")} строк (полный набор по фильтрам). Подготовка может занять некоторое время. Продолжить?`
-      )
-    ) {
-      return;
-    }
-
-    setIsExporting(true);
-    setExportProgress(null);
-    setExportJobId(null);
-
-    const params = buildFilterParams(debouncedFilters);
-    params.set("dataset", datasetParam);
-    const qs = params.toString();
-
-    try {
-      const useAsync =
-        exportCount == null || exportCount > EXPORT_ASYNC_THRESHOLD;
-
-      if (useAsync) {
-        const startRes = await fetch(`/api/export/jobs?${qs}`, {
-          method: "POST",
-        });
-        if (!startRes.ok) {
-          const mapped = await mapFetchResponseError(startRes);
-          throw new Error(mapped.userMessage);
-        }
-        const startJson = (await startRes.json()) as {
-          jobId: string;
-          totalRows: number;
-        };
-        await pollExportJob(startJson.jobId, startJson.totalRows);
-      } else {
-        const controller = new AbortController();
-        exportAbortRef.current = controller;
-        setExportProgress({
-          status: "running",
-          rowsWritten: 0,
-          totalRows: exportCount ?? 0,
-        });
-        const response = await fetch(`/api/export/ranges?${qs}`, {
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          const mapped = await mapFetchResponseError(response);
-          throw new Error(mapped.userMessage);
-        }
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        downloadExportFile(url);
-        URL.revokeObjectURL(url);
-        setExportProgress({
-          status: "completed",
-          rowsWritten: exportCount ?? 0,
-          totalRows: exportCount ?? 0,
-        });
-        setToastVariant("success");
-        setToastMessage("Экспорт XLSX завершён");
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        setToastVariant("error");
-        setToastMessage("Экспорт отменён");
-      } else {
-        setToastVariant("error");
-        setToastMessage(
-          getErrorUserMessage(error, "Ошибка экспорта XLSX")
-        );
-        setExportProgress((prev) =>
-          prev ? { ...prev, status: "failed" } : prev
-        );
-      }
-    } finally {
-      exportAbortRef.current = null;
-      setIsExporting(false);
-    }
   };
 
   const handleFacetSearchChange = useCallback(
@@ -621,21 +303,20 @@ export function RangesPageContent() {
             debouncedFilters,
             rangesQuery.data?.pages.length ?? 0,
             state.sorting
-          ) ||
-          selectedDataset.kind !== "current"
+          ) || selectedDataset.kind !== "current"
         }
         selectedDataset={selectedDataset}
         onDatasetChange={handleDatasetChange}
       />
 
-      {importStatus.isError && trackedJobId && (
+      {importStatusError && (
         <div
           className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900"
           role="alert"
         >
           Не удалось получить статус загрузки.{" "}
           {getErrorUserMessage(
-            importStatus.error,
+            importStatusError,
             "Проверьте соединение и обновите страницу."
           )}
         </div>
@@ -661,10 +342,7 @@ export function RangesPageContent() {
               ? handleCancelExport
               : undefined
           }
-          onDismiss={() => {
-            setExportProgress(null);
-            setExportJobId(null);
-          }}
+          onDismiss={dismissExportProgress}
         />
       )}
 

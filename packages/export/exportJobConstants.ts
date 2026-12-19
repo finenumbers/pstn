@@ -10,10 +10,7 @@ export const STALE_EXPORT_JOB_MS = 45 * 60 * 1000;
 export const EXPORT_FILE_TTL_MS = 6 * 60 * 60 * 1000;
 
 export const EXPORT_DIR =
-  process.env.EXPORT_DIR?.trim() ||
-  (process.env.NODE_ENV === "production"
-    ? "/app/data/exports"
-    : join(process.cwd(), "data/exports"));
+  process.env.EXPORT_DIR?.trim() || join(process.cwd(), "data/exports");
 
 export const STALE_EXPORT_ERROR =
   "Export interrupted by server restart or timeout";

@@ -71,6 +71,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://pstn:pstn@localhost:5432/pstn
       PLAYWRIGHT_BASE_URL: http://127.0.0.1:5555
+      EXTERNAL_API_KEY: ci-e2e-external-api-key
 
     steps:
       - uses: actions/checkout@v4

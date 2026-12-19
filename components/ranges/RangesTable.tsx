@@ -2,18 +2,31 @@
 
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SortingState } from "@tanstack/react-table";
 import { ColumnHeaderFilter } from "@/components/ranges/ColumnHeaderFilter";
 import { DiffChangeDetailDialog } from "@/components/ranges/DiffChangeDetailDialog";
+import {
+  ColumnWidthProbe,
+  RangesTableLegend,
+  renderRangeCell,
+} from "@/components/ranges/rangesTableCells";
+import {
+  BOLD_COLUMNS,
+  CELL_CLASS,
+  COLUMN_LABELS,
+  COLUMN_ORDER,
+  DIFF_COLUMN_LABELS,
+  DIFF_COLUMN_ORDER,
+  ESTIMATED_ROW_HEIGHT,
+  facetValues,
+  getFacetOptionFormatter,
+  HEAD_CLASS,
+  isFacetColumn,
+  RIGHT_ALIGN_COLUMNS,
+  SORT_COLUMNS,
+  type DiffTableColumnId,
+} from "@/components/ranges/rangesTableColumns";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -23,18 +36,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { dadataPartyUrl } from "@/lib/dadata/partyUrl";
-import { yandexMapsUrl } from "@/lib/dadata/yandexMapsUrl";
-import {
-  DIFF_CHANGE_STATUS_LABELS,
-  DIFF_CHANGED_FIELD_LABELS,
-  formatChangeStatusLabel,
-  formatChangedFieldsLabel,
-} from "@/lib/diff/diffChangedFields";
 import { ibmPlexSans } from "@/lib/fonts/ibmPlexSans";
 import {
-  numberingGapShadowClass,
   effectiveAbcRangeGapMarkers,
+  numberingGapShadowClass,
 } from "@/lib/table/abcRangeGapDisplay";
 import { longestColumnTexts } from "@/lib/table/columnContentWidth";
 import { getRangeRowHighlightClass } from "@/lib/table/rangeRowHighlight";
@@ -42,12 +47,12 @@ import {
   isGapCompatibleSort,
   sortFromSingleColumn,
 } from "@/lib/sort/normalizeRangesSort";
-import { cn, formatNumber, formatRangeSegment } from "@/lib/utils";
-import {
-  type FacetsResponse,
-  type FiltersDTO,
-  type NumberRangeRow,
-  type SortableColumn,
+import { cn, formatNumber } from "@/lib/utils";
+import type {
+  FacetsResponse,
+  FiltersDTO,
+  NumberRangeRow,
+  SortableColumn,
 } from "@/packages/shared/contracts/filters.schema";
 
 interface RangesTableProps {
@@ -61,7 +66,10 @@ interface RangesTableProps {
   facetSearch: Record<string, string>;
   onFacetSearchChange: (column: string, search: string) => void;
   onSortingChange: (sorting: SortingState) => void;
-  onFilterChange: (field: keyof FiltersDTO, value: FiltersDTO[keyof FiltersDTO]) => void;
+  onFilterChange: (
+    field: keyof FiltersDTO,
+    value: FiltersDTO[keyof FiltersDTO]
+  ) => void;
   hasMore?: boolean;
   onLoadMore?: () => void;
   isLoading?: boolean;
@@ -71,185 +79,6 @@ interface RangesTableProps {
   loadMoreError?: string;
   facetsError?: string;
   isDiffView?: boolean;
-}
-
-const COLUMN_ORDER = [
-  "abc",
-  "rangeStart",
-  "rangeEnd",
-  "capacity",
-  "operator",
-  "garTerritory",
-  "legalAddress",
-  "inn",
-  "uvrAntifraud",
-] as const;
-
-const DIFF_COLUMN_ORDER = [
-  ...COLUMN_ORDER,
-  "changeStatus",
-  "changedFields",
-] as const;
-
-type DiffTableColumnId = (typeof DIFF_COLUMN_ORDER)[number];
-type TableColumnId = (typeof COLUMN_ORDER)[number];
-
-const COLUMN_LABELS: Record<TableColumnId, string> = {
-  abc: "ABC",
-  rangeStart: "Начало",
-  rangeEnd: "Конец",
-  capacity: "Емкость",
-  operator: "Оператор связи",
-  garTerritory: "Территория ГАР",
-  legalAddress: "Юридический адрес",
-  inn: "ИНН",
-  uvrAntifraud: "УВр Антифрод",
-};
-
-const DIFF_COLUMN_LABELS: Record<DiffTableColumnId, string> = {
-  ...COLUMN_LABELS,
-  changeStatus: "Статус",
-  changedFields: "Изменения",
-};
-
-const BOLD_COLUMNS = new Set<string>(["rangeStart", "rangeEnd"]);
-const RIGHT_ALIGN_COLUMNS = new Set<string>(["capacity", "inn", "uvrAntifraud"]);
-const SORT_COLUMNS = new Set<SortableColumn>(["rangeStart", "rangeEnd", "capacity"]);
-/** py-0.5 + text-xs line + border, before measureElement corrects it. */
-const ESTIMATED_ROW_HEIGHT = 21;
-
-const HEAD_CLASS =
-  "sticky top-0 z-20 h-7 bg-background px-2 text-left align-middle text-xs font-medium whitespace-nowrap text-foreground shadow-[inset_-1px_-1px_0_0_var(--color-border)] last:shadow-[inset_0_-1px_0_0_var(--color-border)]";
-
-const CELL_CLASS =
-  "border-b border-r px-2 py-0.5 align-middle text-xs whitespace-nowrap last:border-r-0";
-
-function facetValues(filters: FiltersDTO, columnId: string): string[] {
-  switch (columnId) {
-    case "abc":
-      return filters.abc;
-    case "operator":
-      return filters.operator;
-    case "garTerritory":
-      return filters.garTerritory;
-    case "inn":
-      return filters.inn;
-    case "uvrAntifraud":
-      return filters.uvrAntifraud;
-    case "changeStatus":
-      return filters.changeStatus;
-    case "changedFields":
-      return filters.changedFields;
-    default:
-      return [];
-  }
-}
-
-function isFacetColumn(
-  columnId: string
-): columnId is
-  | "abc"
-  | "operator"
-  | "garTerritory"
-  | "inn"
-  | "uvrAntifraud"
-  | "changeStatus"
-  | "changedFields" {
-  return (
-    columnId === "abc" ||
-    columnId === "operator" ||
-    columnId === "garTerritory" ||
-    columnId === "inn" ||
-    columnId === "uvrAntifraud" ||
-    columnId === "changeStatus" ||
-    columnId === "changedFields"
-  );
-}
-
-function linkClass(row: NumberRangeRow, isDiffView: boolean): string {
-  if (isDiffView && (row.changeType === "added" || row.changeType === "removed")) {
-    return "text-inherit underline-offset-2 hover:underline";
-  }
-  return "text-foreground underline-offset-2 hover:underline";
-}
-
-function renderLinkedText(text: string, href: string | null, className: string): ReactNode {
-  if (!href) return text;
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
-      {text}
-    </a>
-  );
-}
-
-function renderLegalAddressCell(row: NumberRangeRow, isDiffView: boolean): ReactNode {
-  const display = row.legalAddress && row.legalAddress.length > 0 ? row.legalAddress : "—";
-  if (display === "—") return display;
-  return renderLinkedText(display, yandexMapsUrl(row.legalAddress), linkClass(row, isDiffView));
-}
-
-function renderInnCell(row: NumberRangeRow, isDiffView: boolean): ReactNode {
-  const display = row.inn && row.inn.length > 0 ? row.inn : "—";
-  if (display === "—") return display;
-  return renderLinkedText(display, dadataPartyUrl(row.inn), linkClass(row, isDiffView));
-}
-
-function ColumnWidthProbe({
-  texts,
-  fontClassName,
-  onMeasure,
-}: {
-  texts: Record<string, string>;
-  fontClassName: string;
-  onMeasure: (widths: Record<string, number>) => void;
-}) {
-  const hostRef = useRef<HTMLDivElement>(null);
-  const onMeasureRef = useRef(onMeasure);
-  onMeasureRef.current = onMeasure;
-  const signature = JSON.stringify(texts);
-
-  useLayoutEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    let cancelled = false;
-    const measure = () => {
-      if (cancelled || !hostRef.current) return;
-      const next: Record<string, number> = {};
-      hostRef.current.querySelectorAll<HTMLElement>("[data-col]").forEach((el) => {
-        const id = el.dataset.col;
-        if (!id) return;
-        next[id] = Math.ceil(el.getBoundingClientRect().width) + 1;
-      });
-      onMeasureRef.current(next);
-    };
-    measure();
-    const ready = document.fonts?.ready;
-    if (ready) void ready.then(measure);
-    return () => {
-      cancelled = true;
-    };
-  }, [signature, fontClassName]);
-
-  return (
-    <div
-      ref={hostRef}
-      aria-hidden
-      className={cn(fontClassName, "pointer-events-none fixed top-0 left-0 -z-10 opacity-0")}
-    >
-      {Object.entries(texts).map(([id, text]) => (
-        <span
-          key={id}
-          data-col={id}
-          className={cn(
-            "inline-block px-2 text-xs whitespace-nowrap",
-            BOLD_COLUMNS.has(id) && "font-bold"
-          )}
-        >
-          {text || " "}
-        </span>
-      ))}
-    </div>
-  );
 }
 
 export function RangesTable({
@@ -341,6 +170,11 @@ export function RangesTable({
     [onFilterChange, onFacetSearchChange]
   );
 
+  const openDiffDetail = useCallback((row: NumberRangeRow) => {
+    setDetailRow(row);
+    setDetailOpen(true);
+  }, []);
+
   const showGapMarkers =
     !isDiffView &&
     isGapCompatibleSort(
@@ -415,7 +249,11 @@ export function RangesTable({
         <ArrowUp className="h-3 w-3" />
       );
     return (
-      <button type="button" className="col-filter-trigger" onClick={() => toggleSort(columnId)}>
+      <button
+        type="button"
+        className="col-filter-trigger"
+        onClick={() => toggleSort(columnId)}
+      >
         <span className="col-header-label">{COLUMN_LABELS[columnId]}</span>
         {icon}
       </button>
@@ -425,16 +263,6 @@ export function RangesTable({
   const renderFilterHeader = (columnId: DiffTableColumnId) => {
     if (!isFacetColumn(columnId)) return null;
     const facet = facets?.facets[columnId];
-    const formatOption =
-      columnId === "changeStatus"
-        ? (value: string) =>
-            DIFF_CHANGE_STATUS_LABELS[value as keyof typeof DIFF_CHANGE_STATUS_LABELS] ??
-            value
-        : columnId === "changedFields"
-          ? (value: string) =>
-              DIFF_CHANGED_FIELD_LABELS[value as keyof typeof DIFF_CHANGED_FIELD_LABELS] ??
-              value
-          : undefined;
     return (
       <ColumnHeaderFilter
         column={columnId}
@@ -446,7 +274,7 @@ export function RangesTable({
         search={facetSearch[columnId] ?? ""}
         loading={facetsLoading}
         error={facetsError}
-        formatOption={formatOption}
+        formatOption={getFacetOptionFormatter(columnId)}
         fontClassName={ibmPlexSans.className}
         onToggle={() => toggleColumn(columnId)}
         onClose={() => closeColumn(columnId)}
@@ -462,66 +290,11 @@ export function RangesTable({
       return renderSortHeader(columnId as SortableColumn);
     }
     if (columnId === "legalAddress") {
-      return <span className="col-header-label">{COLUMN_LABELS.legalAddress}</span>;
+      return (
+        <span className="col-header-label">{COLUMN_LABELS.legalAddress}</span>
+      );
     }
     return renderFilterHeader(columnId);
-  };
-
-  const renderCell = (row: NumberRangeRow, columnId: DiffTableColumnId): ReactNode => {
-    switch (columnId) {
-      case "abc":
-        return row.abc;
-      case "rangeStart":
-        return formatRangeSegment(row.rangeStart);
-      case "rangeEnd":
-        return formatRangeSegment(row.rangeEnd);
-      case "capacity":
-        return formatNumber(row.capacity);
-      case "operator":
-        return row.operator;
-      case "garTerritory":
-        return row.garTerritory;
-      case "legalAddress":
-        return renderLegalAddressCell(row, isDiffView);
-      case "inn":
-        return renderInnCell(row, isDiffView);
-      case "uvrAntifraud":
-        return row.uvrAntifraud != null ? String(row.uvrAntifraud) : "—";
-      case "changeStatus": {
-        const label = formatChangeStatusLabel(row);
-        if (label === "—") return label;
-        return (
-          <button
-            type="button"
-            className="text-left underline decoration-current underline-offset-2 hover:opacity-80"
-            onClick={() => {
-              setDetailRow(row);
-              setDetailOpen(true);
-            }}
-          >
-            {label}
-          </button>
-        );
-      }
-      case "changedFields": {
-        const label = formatChangedFieldsLabel(row);
-        if (label === "—") return label;
-        return (
-          <button
-            type="button"
-            className="text-left underline decoration-current underline-offset-2 hover:opacity-80"
-            onClick={() => {
-              setDetailRow(row);
-              setDetailOpen(true);
-            }}
-          >
-            {label}
-          </button>
-        );
-      }
-      default:
-        return null;
-    }
   };
 
   return (
@@ -611,7 +384,10 @@ export function RangesTable({
             ) : (
               <>
                 {paddingTop > 0 ? (
-                  <TableRow aria-hidden className="border-0 hover:bg-transparent">
+                  <TableRow
+                    aria-hidden
+                    className="border-0 hover:bg-transparent"
+                  >
                     <TableCell
                       colSpan={columnOrder.length}
                       className="border-0 p-0"
@@ -646,14 +422,22 @@ export function RangesTable({
                             gapClass
                           )}
                         >
-                          {renderCell(row, columnId)}
+                          {renderRangeCell({
+                            row,
+                            columnId,
+                            isDiffView,
+                            onOpenDiffDetail: openDiffDetail,
+                          })}
                         </TableCell>
                       ))}
                     </TableRow>
                   );
                 })}
                 {paddingBottom > 0 ? (
-                  <TableRow aria-hidden className="border-0 hover:bg-transparent">
+                  <TableRow
+                    aria-hidden
+                    className="border-0 hover:bg-transparent"
+                  >
                     <TableCell
                       colSpan={columnOrder.length}
                       className="border-0 p-0"
@@ -706,21 +490,7 @@ export function RangesTable({
         </div>
       ) : null}
 
-      {!isDiffView ? (
-        <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-950">
-          Подсветка строк: ярко-жёлтый — Фронтир Нетворк; синий — ABC 80x;
-          светло-зелёный — ABC 9xx. Красные линии — разрывы нумерации ABC.
-        </div>
-      ) : null}
-
-      {isDiffView ? (
-        <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-950">
-          Режим просмотра расхождений: зелёный — добавлено, жёлтый — изменено,
-          красный — удалено. Колонка «Статус» — тип события; «Изменения» —
-          какие поля отличаются. Нажмите на «Статус» или «Изменения», чтобы
-          открыть детализацию «предыдущая / новая версия».
-        </div>
-      ) : null}
+      <RangesTableLegend isDiffView={isDiffView} />
 
       {isDiffView ? (
         <DiffChangeDetailDialog

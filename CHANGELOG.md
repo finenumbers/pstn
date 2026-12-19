@@ -4,6 +4,20 @@
 
 ---
 
+## v0.3.48
+
+### E2E & Bug Fixes
+
+- Расширено E2E-покрытие (`e2e/api-and-flows.spec.ts`): добавлены проверки `/api/v1/lookup`, `/search` и `/by-inn` (401 без ключа и с неверным ключом, 200/404 с валидным ключом), fallback при несуществующем `?dataset=diff:<uuid>` (автосброс на `current` + toast) и полный цикл асинхронного экспорта `POST /api/export/jobs` → статус → скачивание XLSX. В CI E2E job добавлен `EXTERNAL_API_KEY`.
+- Исправлен React hydration mismatch (`#418`) при открытии `/ranges` с query-параметрами (`?dataset=diff:...` и фильтрами): первичная гидрация состояния из URL перенесена в mount-эффект.
+- Исправлен fallback `EXPORT_DIR` вне Docker (`packages/export/exportJobConstants.ts`): используется `join(process.cwd(), "data/exports")` вместо жёсткого `/app/data/exports` при `NODE_ENV=production` (внутри Docker путь `/app/data/exports` сохраняется).
+
+### Refactoring
+
+- Декомпозирован `RangesTable.tsx` (вынесены `rangesTableColumns.ts` и `rangesTableCells.tsx`) и `RangesPageContent.tsx` (вынесены хуки `useRangesExport.ts`, `useRangesUrlSync.ts`, `useImportTracker.ts`).
+
+---
+
 ## v0.3.47
 
 ### Runtime & Dependencies
