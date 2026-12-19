@@ -54,3 +54,18 @@ jobs:
             org.opencontainers.image.source=https://github.com/finenumbers/pstn
             org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha || github.sha }}
             org.opencontainers.image.vendor=Finenumbers
+
+      - name: Trigger Portainer stack redeploy
+        env:
+          PORTAINER_STACK_WEBHOOK_URL: ${{ secrets.PORTAINER_STACK_WEBHOOK_URL }}
+        run: |
+          if [ -z "$PORTAINER_STACK_WEBHOOK_URL" ]; then
+            echo "PORTAINER_STACK_WEBHOOK_URL secret is not set; skipping redeploy."
+            exit 0
+          fi
+          status="$(curl -sS --connect-timeout 15 --max-time 180 -o /tmp/portainer-webhook.out -w '%{http_code}' -X POST "$PORTAINER_STACK_WEBHOOK_URL")"
+          echo "Portainer webhook HTTP ${status}"
+          if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+            cat /tmp/portainer-webhook.out
+            exit 1
+          fi

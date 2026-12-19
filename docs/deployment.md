@@ -404,7 +404,7 @@ Push в `main` запускает [`.github/workflows/ci.yml`](../.github/workfl
 - `ghcr.io/finenumbers/pstn:<version>` — опционально для pin по semver
 - `ghcr.io/finenumbers/pstn:<commit-sha>`
 
-Portainer stack использует **`:latest`**. Обновление: CI + GHCR → **Pull and redeploy** → проверка версии через verbose health или Release.
+Portainer stack использует **`:latest`**. Если в GitHub Actions Secrets задан `PORTAINER_STACK_WEBHOOK_URL`, финальный шаг `docker-publish.yml` автоматически отправляет `POST` на Portainer Stack Webhook сразу после публикации образа; иначе обновление делается вручную через **Pull and redeploy**. Проверка версии: verbose health или Release.
 
 ---
 
