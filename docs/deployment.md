@@ -23,7 +23,7 @@
 
 ### Локальная разработка
 
-- Node.js 20
+- Node.js 26
 - Docker Desktop (для PostgreSQL)
 - npm
 

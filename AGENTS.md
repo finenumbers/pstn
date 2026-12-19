@@ -10,7 +10,7 @@ description: Project architecture, invariants, database migration rules, API con
 
 - **Framework:** Next.js 15 (`output: "standalone"`), React 19, TypeScript (`strict: true`), Tailwind CSS 4, shadcn/ui, TanStack Table / Query / Virtual.
 - **Database:** PostgreSQL 16 + Drizzle ORM (`packages/db/schema/numberRanges.ts`), two connection pools in `packages/db/index.ts` (`DB_POOL_MAX=10` API, `DB_IMPORT_POOL_MAX=4` import).
-- **Target Runtime:** Node.js **20** (used in `Dockerfile` and `.github/workflows/ci.yml`).
+- **Target Runtime:** Node.js **26** (used in `Dockerfile` and `.github/workflows/ci.yml`).
 - **Docker-first local DB:** use `npm run docker:dev-db` (`docker-compose.dev.yml`) for local PostgreSQL.
 
 ## Repository Layout
