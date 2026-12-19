@@ -4,6 +4,24 @@
 
 ---
 
+## v0.3.47
+
+### Runtime & Dependencies
+
+- Базовый runtime в `Dockerfile`, GitHub Actions CI, `.nvmrc` и `package.json` переведён с EOL Node.js 20 на **Node.js 26 LTS** (`node:26-alpine`), `@types/node` обновлён до `^26.6.12`.
+- Проведена ревизия `overrides` в `package.json`: убраны лишние переопределения (`js-yaml`, `nanoid`, `sharp`, `source-map-js`, `vite`), закрыты high/critical уязвимости `cross-spawn`, `vite` и `unzipper` (`npm audit --audit-level=high` проходит чисто).
+
+### Security & Reliability
+
+- In-memory rate limiter (`lib/api/rateLimit.ts`) получил `expiresAt`, периодическую очистку протухших ключей и верхний лимит `RATE_LIMIT_MAX_BUCKETS = 10 000` с LRU-вытеснением, исключая неограниченный рост памяти при длительной работе контейнера.
+
+### Docs & Repo
+
+- Синхронизированы `docs/security.md`, `docs/deployment.md` и `docs/import-and-datasets.md`: убрано устаревшее описание конфликта `IMPORT_SECRET` с UI (импорт работает через Server Actions) и уточнён inline-scheduler в `docker-compose.portainer.yml`.
+- В `.gitignore` добавлено исключение для `data/opr/*.csv`, добавлен `AGENTS.md` с проектными правилами.
+
+---
+
 ## v0.3.46
 
 ### API
