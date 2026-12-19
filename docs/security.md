@@ -123,9 +123,9 @@ X-Api-Key: <EXTERNAL_API_KEY>
 
 | Способ | Описание |
 |--------|----------|
-| Auto-generate | При первом старте контейнера → `/app/.secrets/external_api_key` |
-| Fixed env | `EXTERNAL_API_KEY=...` в `.env` / Portainer |
-| Retrieval | `docker compose exec app cat /app/.secrets/external_api_key` |
+| Fixed env (рекомендуется) | `EXTERNAL_API_KEY=...` в `.env` / Portainer Environment — проброшен во все compose-файлы, имеет приоритет над volume и гарантирует константный ключ между деплоями |
+| Auto-generate (fallback) | Если `EXTERNAL_API_KEY` не задан, генерируется при первом старте контейнера → `/app/.secrets/external_api_key` |
+| Retrieval | `docker compose exec app cat /app/.secrets/external_api_key` (для auto-generate) |
 
 Ключ **не** выводится в логи entrypoint (только путь к файлу).
 

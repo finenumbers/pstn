@@ -341,7 +341,7 @@ location /api/import {
 | `RATE_LIMIT_FACETS` | нет | `60/60000` | In-app rate limit GET `/api/ranges/facets` |
 | `RATE_LIMIT_LOOKUP` | нет | `5000/60000` | In-app rate limit `/api/v1/lookup*` |
 
-> **Portainer:** в compose проброшены `POSTGRES_*`, `APP_PORT`, `LOG_LEVEL`, `DB_POOL_*`, `EXTERNAL_API_BASE_URL`, `IMPORT_SECRET` (для app и scheduler), `DADATA_API_KEY` (только app). После добавления ключа stack нужно задеплоить заново. Контейнеру `app` нужен исходящий HTTPS на `suggestions.dadata.ru:443`. Переменная `EXTERNAL_API_KEY` из [`portainer.env.example`](../portainer.env.example) **не попадает в контейнер** без правки compose — ключ API генерируется в volume, OPR загружается из bundled файла.
+> **Portainer:** в compose проброшены `POSTGRES_*`, `APP_PORT`, `LOG_LEVEL`, `DB_POOL_*`, `EXTERNAL_API_BASE_URL`, `EXTERNAL_API_KEY`, `IMPORT_SECRET` (для app и scheduler), `DADATA_API_KEY` (только app). После добавления или изменения переменных stack нужно задеплоить заново. Контейнеру `app` нужен исходящий HTTPS на `suggestions.dadata.ru:443`. Если `EXTERNAL_API_KEY` не задан, ключ API генерируется в volume `pstn_secrets`. OPR загружается из bundled файла.
 
 ### Пул соединений PostgreSQL
 
@@ -354,21 +354,21 @@ location /api/import {
 
 ### External API key
 
-При первом старте контейнера, если `EXTERNAL_API_KEY` не задан:
+Для production рекомендуется задать фиксированный `EXTERNAL_API_KEY` в env (в Portainer → Environment variables или в `.env`). Переменная из окружения имеет приоритет над volume `pstn_secrets` и сохраняет ключ неизменным при пересборках, передеплоях и пересоздании volumes.
+
+Если `EXTERNAL_API_KEY` не задан (пустой), при первом старте контейнера:
 
 1. Ключ генерируется (`crypto.randomBytes(32).toString('base64')`).
 2. Сохраняется в volume `pstn_secrets` → `/app/.secrets/external_api_key`.
 3. В лог пишется **путь к файлу**, не значение ключа.
 
-Получить ключ:
+Получить автосгенерированный ключ:
 
 ```bash
 docker compose exec app cat /app/.secrets/external_api_key
 ```
 
-В UI (диалог **API** на `/ranges`) curl-примеры уже содержат этот ключ.
-
-Для production рекомендуется задать фиксированный `EXTERNAL_API_KEY` в env.
+В UI (диалог **API** / **«Внешний API»** на `/ranges`) curl-примеры автоматически подставляют активный ключ.
 
 ---
 
