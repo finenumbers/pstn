@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: pstn_postgres
+    container_name: finenumbers-pstn-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: pstn
@@ -22,7 +22,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: pstn_app
+    container_name: finenumbers-pstn-app
     restart: unless-stopped
     ports:
       - "127.0.0.1:${APP_PORT:-5555}:${APP_PORT:-5555}"

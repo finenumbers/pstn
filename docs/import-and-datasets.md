@@ -353,7 +353,7 @@ curl -s "http://127.0.0.1:5555/api/import/status?jobId=<uuid>"
 
 | Compose | Scheduler |
 |---------|-----------|
-| `docker-compose.prod.yml` | Да (`pstn_scheduler`) |
+| `docker-compose.prod.yml` | Да (`finenumbers-pstn-scheduler`) |
 | `docker-compose.portainer.yml` | Да |
 | `docker-compose.yml` (local) | **Нет** |
 | `docker-compose.dev.yml` | **Нет** |
@@ -403,7 +403,7 @@ Diff snapshots защищены **тем же периметром**, что и 
 
 | Симптом | Вероятная причина | Действие |
 |---------|-------------------|----------|
-| Нет `pstn_scheduler` в `docker ps` | `IMPORT_SECRET` не задан в Portainer env | Задать secret, Pull and redeploy stack |
+| Нет `finenumbers-pstn-scheduler` в `docker ps` | `IMPORT_SECRET` не задан в Portainer env | Задать secret, Pull and redeploy stack |
 | Scheduler log: `HTTP 401` | Secret mismatch app vs scheduler | Сверить `IMPORT_SECRET` в обоих контейнерах |
 | UI: import 401 (образ < v0.3.27) | Старый app без Server Action | Обновить до v0.3.27+ |
 | Карточка «Данные актуальны» | SHA256 match | Норма; CSV не менялись |

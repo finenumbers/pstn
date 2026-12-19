@@ -57,7 +57,7 @@ description: Project architecture, invariants, database migration rules, API con
 ## Security & API Contracts
 
 - **Perimeter-first:** No in-app user login/sessions. Internal API and `/ranges` UI rely on NGINX Proxy Manager Access List.
-- **Import auth:** Manual UI import uses Server Actions (`app/actions/import.ts`: `startImportFromUi`, `getImportStatusFromUi`), so `IMPORT_SECRET` on `POST /api/import` (used by `pstn_scheduler` cron and external curl) works alongside UI.
+- **Import auth:** Manual UI import uses Server Actions (`app/actions/import.ts`: `startImportFromUi`, `getImportStatusFromUi`), so `IMPORT_SECRET` on `POST /api/import` (used by `finenumbers-pstn-scheduler` cron and external curl) works alongside UI.
 - **External lookup auth:** `/api/v1/lookup`, `/api/v1/lookup/search`, `/api/v1/lookup/by-inn` require `Authorization: Bearer <EXTERNAL_API_KEY>` or `X-Api-Key` checked via timing-safe `lib/api/safeEqual.ts`.
 - **Error localization:** Internal API (`/api/*`) and UI errors must be in **Russian** (`lib/api/errors.ts`, `lib/api/mapApiError.ts`); external `/api/v1/lookup*` errors stay in **English**. Never expose raw stack traces or internal errors in production (`internalServerError()`).
 - **Secrets & health:** Never log `EXTERNAL_API_KEY`, `IMPORT_SECRET`, `DADATA_API_KEY`, or raw DaData payloads. Keep `GET /api/health` minimal (`{ status, database }`) in production unless `HEALTH_VERBOSE=1`, and do not display app version in production UI.

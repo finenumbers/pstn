@@ -2,7 +2,7 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: pstn_postgres
+    container_name: finenumbers-pstn-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: pstn

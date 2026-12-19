@@ -21,13 +21,13 @@ PSTN **не содержит** NPM в своём compose. Production stack: **po
    NPM в Docker (Portainer, stack nginx)          NPM на хосте (bare metal / systemd)
               │                                               │
               ▼                                               ▼
-   Forward: pstn_app :5555                        Forward: 127.0.0.1 :5555
+   Forward: finenumbers-pstn-app :5555                        Forward: 127.0.0.1 :5555
    + сеть proxy                                   (app слушает localhost хоста)
 ```
 
 | Ваш случай | Признаки | Forward Hostname / IP | Forward Port |
 |------------|----------|------------------------|--------------|
-| **A. NPM в Docker** | Stack `nginx` / `npm` в Portainer; сеть `proxy` в списке Networks | **`pstn_app`** | `5555` |
+| **A. NPM в Docker** | Stack `nginx` / `npm` в Portainer; сеть `proxy` в списке Networks | **`finenumbers-pstn-app`** | `5555` |
 | **B. NPM на хосте** | NPM установлен не в контейнере; `docker ps` не показывает nginx-proxy-manager | **`127.0.0.1`** | `5555` |
 
 > **Важно:** если NPM в Docker, **`127.0.0.1` не работает** — это localhost **контейнера NPM**, а не сервера и не PSTN.
@@ -40,7 +40,7 @@ PSTN **не содержит** NPM в своём compose. Production stack: **po
 
 ### Шаг 1. Убедитесь, что PSTN подключён к сети `proxy`
 
-Portainer → **Containers** → `pstn_app` → **Networks** — должны быть:
+Portainer → **Containers** → `finenumbers-pstn-app` → **Networks** — должны быть:
 
 - `pstn_internal` (связь с PostgreSQL)
 - **`proxy`** (связь с NPM)
@@ -59,7 +59,7 @@ NPM → **Hosts** → **Proxy Hosts** → **Add Proxy Host** (или Edit):
 |------|----------|
 | Domain Names | ваш домен, напр. `pstn.finenumbers.com` |
 | Scheme | `http` |
-| Forward Hostname / IP | **`pstn_app`** |
+| Forward Hostname / IP | **`finenumbers-pstn-app`** |
 | Forward Port | `5555` |
 | Cache Assets | выключить |
 | Block Common Exploits | включить |
@@ -123,13 +123,13 @@ NPM → **Proxy Hosts** → **Add**:
 
 ## Сценарий C — другое имя сети или контейнера
 
-Если у вас не `proxy` / не `pstn_app`:
+Если у вас не `proxy` / не `finenumbers-pstn-app`:
 
 | Что проверить | Где |
 |---------------|-----|
-| Имя контейнера app | Portainer → Containers → колонка **Name** (часто `pstn_app`) |
+| Имя контейнера app | Portainer → Containers → колонка **Name** (часто `finenumbers-pstn-app`) |
 | Имя Docker-сети NPM | Portainer → Networks → сеть, к которой подключён контейнер NPM |
-| Подключение app к сети NPM | Containers → `pstn_app` → **Join network** → сеть NPM |
+| Подключение app к сети NPM | Containers → `finenumbers-pstn-app` → **Join network** → сеть NPM |
 
 В NPM укажите **Forward Hostname = имя контейнера app**, **Port = 5555**.
 
@@ -148,20 +148,20 @@ networks:
 
 | Симптом | Причина | Решение |
 |---------|---------|---------|
-| **502 Bad Gateway** | NPM в Docker, Forward = `127.0.0.1` | Forward → **`pstn_app`**, redeploy stack `pstn` |
-| **502 Bad Gateway** | `pstn_app` не в сети NPM | Join network **`proxy`** или Pull and redeploy |
+| **502 Bad Gateway** | NPM в Docker, Forward = `127.0.0.1` | Forward → **`finenumbers-pstn-app`**, redeploy stack `pstn` |
+| **502 Bad Gateway** | `finenumbers-pstn-app` не в сети NPM | Join network **`proxy`** или Pull and redeploy |
 | **502 Bad Gateway** | App не запущен | `curl http://127.0.0.1:5555/api/health` на сервере |
 | **504** (только Portainer UI) | NPM обрывает длинный deploy | Таймауты в Advanced для proxy Portainer или `:9443` напрямую |
 | SSL не выпускается | DNS не указывает на сервер | A-запись, подождать propagation |
 | UI открыт всем | Access List = Publicly Accessible | Whitelist / Basic Auth / VPN |
 
-### Почему `127.0.0.1` и `pstn_app` — не взаимозаменяемы
+### Почему `127.0.0.1` и `finenumbers-pstn-app` — не взаимозаменяемы
 
 ```
-  [Браузер] → [NPM контейнер] → ??? → [pstn_app :5555]
+  [Браузер] → [NPM контейнер] → ??? → [finenumbers-pstn-app :5555]
                                     │
                     127.0.0.1 ──────┘  ✗ localhost NPM, не PSTN
-                    pstn_app ─────────  ✓ имя контейнера в сети proxy
+                    finenumbers-pstn-app ─────────  ✓ имя контейнера в сети proxy
 ```
 
 На **хосте** `curl http://127.0.0.1:5555` работает — порт проброшен из контейнера.  
@@ -213,7 +213,7 @@ send_timeout 600;
 - [ ] `curl https://<домен>/api/health` → `ok`
 - [ ] `/ranges` открывается по HTTPS
 - [ ] Forward в NPM соответствует сценарию A или B
-- [ ] `pstn_app` в сети `proxy` (если NPM в Docker)
+- [ ] `finenumbers-pstn-app` в сети `proxy` (если NPM в Docker)
 - [ ] `EXTERNAL_API_BASE_URL=https://<домен>` в stack
 - [ ] Access List не «Publicly Accessible» (production)
 

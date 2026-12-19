@@ -55,7 +55,7 @@ Entrypoint [`scripts/docker-entrypoint.sh`](../scripts/docker-entrypoint.sh) в�
 
 ### Healthcheck (production compose)
 
-Контейнер `pstn_app` в `docker-compose.prod.yml` и `docker-compose.portainer.yml`:
+Контейнер `finenumbers-pstn-app` в `docker-compose.prod.yml` и `docker-compose.portainer.yml`:
 
 - Endpoint: `GET /api/health`
 - Interval: 30s, timeout: 10s, retries: 5
@@ -185,11 +185,11 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 ### Автоимпорт (scheduler)
 
-Сервис `pstn_scheduler` **только** в [`docker-compose.prod.yml`](../docker-compose.prod.yml) и [`docker-compose.portainer.yml`](../docker-compose.portainer.yml). Локальные compose (`docker-compose.yml`, `docker-compose.dev.yml`) scheduler **не включают**.
+Сервис `finenumbers-pstn-scheduler` **только** в [`docker-compose.prod.yml`](../docker-compose.prod.yml) и [`docker-compose.portainer.yml`](../docker-compose.portainer.yml). Локальные compose (`docker-compose.yml`, `docker-compose.dev.yml`) scheduler **не включают**.
 
 | Параметр | Значение |
 |----------|----------|
-| Container | `pstn_scheduler` |
+| Container | `finenumbers-pstn-scheduler` |
 | Образ | `alpine:3.21` + `curl` + `crond` |
 | `CRON_TZ` | `Europe/Moscow` |
 | Расписание | **ежедневно 18:00 MSK** (`0 18 * * *`) |
@@ -208,7 +208,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 Подробнее: [import-and-datasets.md](import-and-datasets.md).
 
 4. **Deploy the stack**
-5. Дождитесь статуса **healthy** у контейнера `pstn_app` (~1–2 мин при первом pull)
+5. Дождитесь статуса **healthy** у контейнера `finenumbers-pstn-app` (~1–2 мин при первом pull)
 
 Краткий чеклист: [`infra/portainer/README.md`](../infra/portainer/README.md)
 
@@ -248,13 +248,13 @@ Portainer → Stacks → `pstn` → **Pull and redeploy** — подтягива
 
 NPM устанавливается и обновляется **независимо** от compose проекта PSTN.
 
-**Полное руководство:** [docs/npm.md](npm.md) — выбор сценария (NPM в Docker vs на хосте), Forward `pstn_app` vs `127.0.0.1`, 502, SSL, `EXTERNAL_API_BASE_URL`.
+**Полное руководство:** [docs/npm.md](npm.md) — выбор сценария (NPM в Docker vs на хосте), Forward `finenumbers-pstn-app` vs `127.0.0.1`, 502, SSL, `EXTERNAL_API_BASE_URL`.
 
 Кратко:
 
 | NPM где | Forward Hostname | Forward Port |
 |---------|------------------|--------------|
-| **В Docker** (Portainer, сеть `proxy`) | **`pstn_app`** | `5555` |
+| **В Docker** (Portainer, сеть `proxy`) | **`finenumbers-pstn-app`** | `5555` |
 | **На хосте** | **`127.0.0.1`** | `5555` |
 
 `127.0.0.1` из контейнера NPM **не** достигает PSTN → 502. Подробности и чеклист: [npm.md](npm.md).
@@ -275,7 +275,7 @@ NPM устанавливается и обновляется **независи�
 
 #### Пример Custom Nginx Configuration (NPM → Advanced)
 
-> При **Forward = `pstn_app`** (NPM в Docker) не указывайте `proxy_pass http://127.0.0.1:5555` — используйте встроенный Rate Limiting в UI NPM или согласуйте upstream с вашим Forward. Подробнее: [npm.md](npm.md).
+> При **Forward = `finenumbers-pstn-app`** (NPM в Docker) не указывайте `proxy_pass http://127.0.0.1:5555` — используйте встроенный Rate Limiting в UI NPM или согласуйте upstream с вашим Forward. Подробнее: [npm.md](npm.md).
 
 ```nginx
 # Zone definitions — добавьте в http-контекст NPM или через custom snippet

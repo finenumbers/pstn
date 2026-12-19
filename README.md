@@ -21,8 +21,8 @@
 flowchart LR
   user[Пользователь / API-клиент]
   npm[NGINX Proxy Manager]
-  app[pstn_app :5555]
-  sched[pstn_scheduler cron]
+  app[finenumbers-pstn-app :5555]
+  sched[finenumbers-pstn-scheduler cron]
   pg[(PostgreSQL)]
 
   user --> npm
@@ -120,7 +120,7 @@ npm run audit              # npm audit --audit-level=high
 | Режим | Описание |
 |-------|----------|
 | **Ручной import** | UI «Загрузить данные» или `POST /api/import` |
-| **Автоimport (production)** | Cron `pstn_scheduler` — ежедневно 18:00 MSK; требует `IMPORT_SECRET` |
+| **Автоimport (production)** | Cron `finenumbers-pstn-scheduler` — ежедневно 18:00 MSK; требует `IMPORT_SECRET` |
 | **Skip** | При неизменных CSV (SHA256) job `skipped`, production не меняется |
 | **Diff snapshots** | После import с изменениями — просмотр расхождений в UI (`?dataset=diff:<uuid>`) |
 

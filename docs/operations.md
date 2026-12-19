@@ -38,7 +38,7 @@ git push -u origin main
 
 ### Re-import после обновления территорий
 
-Колонка «Регион» удалена из схемы (`0022_drop_region.sql`). Миграция `0023_drop_full_snapshots.sql` снимает полные копии плана и оставляет один активный `number_ranges` плюс строки расхождений. Деплой — один контейнер `pstn_app`, не во время живого импорта: entrypoint откажется применять `0023`, если heartbeat import/export свежее 2 минут. Не накатывайте миграцию вручную, пока старый контейнер ещё обслуживает запросы. Откат только образа без backup базы ломает следующий import.
+Колонка «Регион» удалена из схемы (`0022_drop_region.sql`). Миграция `0023_drop_full_snapshots.sql` снимает полные копии плана и оставляет один активный `number_ranges` плюс строки расхождений. Деплой — один контейнер `finenumbers-pstn-app`, не во время живого импорта: entrypoint откажется применять `0023`, если heartbeat import/export свежее 2 минут. Не накатывайте миграцию вручную, пока старый контейнер ещё обслуживает запросы. Откат только образа без backup базы ломает следующий import.
 
 Реестр OPR (колонка «УВр Антифрод») встроен в Docker-образ и загружается автоматически при старте — см. [troubleshooting](#реестр-opr-увр-антифрод).
 
@@ -46,7 +46,7 @@ git push -u origin main
 
 ## Автоимпорт (cron)
 
-При деплое с [`docker-compose.prod.yml`](../docker-compose.prod.yml) или Portainer stack поднимается контейнер **`pstn_scheduler`**. Он ежедневно в **18:00 Europe/Moscow** вызывает `POST /api/import` с `triggeredBy=cron`.
+При деплое с [`docker-compose.prod.yml`](../docker-compose.prod.yml) или Portainer stack поднимается контейнер **`finenumbers-pstn-scheduler`**. Он ежедневно в **18:00 Europe/Moscow** вызывает `POST /api/import` с `triggeredBy=cron`.
 
 > **Локальная разработка** (`docker-compose.yml`, `docker-compose.dev.yml`) **не включает** scheduler — import только вручную.
 
@@ -68,16 +68,16 @@ git push -u origin main
 ### Требования
 
 - `IMPORT_SECRET` задан в env **app** и **scheduler** (compose validation)
-- Контейнер **`pstn_scheduler`** running после deploy
+- Контейнер **`finenumbers-pstn-scheduler`** running после deploy
 - Исходящий HTTPS до `opendata.digital.gov.ru`
 
 ### Post-deploy чеклист
 
 ```bash
 docker ps --filter name=pstn_
-# Ожидается: pstn_app, pstn_postgres, pstn_scheduler (Up)
+# Ожидается: finenumbers-pstn-app, finenumbers-pstn-postgres, finenumbers-pstn-scheduler (Up)
 
-docker exec pstn_app sh -c 'test -n "$IMPORT_SECRET" && echo IMPORT_SECRET=SET || echo IMPORT_SECRET=EMPTY'
+docker exec finenumbers-pstn-app sh -c 'test -n "$IMPORT_SECRET" && echo IMPORT_SECRET=SET || echo IMPORT_SECRET=EMPTY'
 ```
 
 ### Проверка
@@ -287,7 +287,7 @@ npm run db:rebuild-dicts
 
 ### `curl /api/health` → 503, database down
 
-- Проверьте `pstn_postgres`: `docker compose ps`
+- Проверьте `finenumbers-pstn-postgres`: `docker compose ps`
 - Логи postgres: `docker compose logs postgres`
 - `DATABASE_URL`: хост `postgres` в Docker, не `localhost`
 
@@ -298,13 +298,13 @@ npm run db:rebuild-dicts
 - Проверка TLS **из контейнера app** (не с хоста):
 
 ```bash
-docker exec pstn_app wget -S --spider -T 30 \
+docker exec finenumbers-pstn-app wget -S --spider -T 30 \
   "https://opendata.digital.gov.ru/downloads/ABC-3xx.csv" 2>&1 | head -15
 ```
 
 Ожидается HTTP 200/302 без `SSL certificate problem`. Если на хосте curl падает, а в контейнере — OK, import работает.
 
-- Логи app: `docker logs pstn_app --tail 100`
+- Логи app: `docker logs finenumbers-pstn-app --tail 100`
 - SQL: `SELECT error_message, progress_phase FROM import_jobs ORDER BY created_at DESC LIMIT 1;`
 - Типичные причины: TLS (до v0.3.25), timeout download, incomplete CSV, validation failed
 - Production data **не** изменены — безопасно повторить
@@ -317,7 +317,7 @@ docker exec pstn_app wget -S --spider -T 30 \
 
 Пошаговый разбор и таблица сценариев: **[docs/npm.md](npm.md)**.
 
-Кратко: NPM в Docker → Forward **`pstn_app:5555`**, не `127.0.0.1`. NPM на хосте → Forward **`127.0.0.1:5555`**. Stack `pstn` — **Pull and redeploy** (сеть `proxy`).
+Кратко: NPM в Docker → Forward **`finenumbers-pstn-app:5555`**, не `127.0.0.1`. NPM на хосте → Forward **`127.0.0.1:5555`**. Stack `pstn` — **Pull and redeploy** (сеть `proxy`).
 
 ### Реестр OPR (УВр Антифрод)
 
@@ -326,8 +326,8 @@ docker exec pstn_app wget -S --spider -T 30 \
 Проверка:
 
 ```bash
-docker exec pstn_postgres psql -U pstn -d pstn -c "SELECT COUNT(*) FROM operators_register;"
-docker logs pstn_app 2>&1 | grep "OPR operators"
+docker exec finenumbers-pstn-postgres psql -U pstn -d pstn -c "SELECT COUNT(*) FROM operators_register;"
+docker logs finenumbers-pstn-app 2>&1 | grep "OPR operators"
 ```
 
 **Переопределение (редко):** в Portainer `OPR_CSV_PATH` **не проброшен** в [`docker-compose.portainer.yml`](../docker-compose.portainer.yml) — потребуется правка compose или ручной import:
@@ -340,9 +340,9 @@ tsx scripts/import-opr-csv.ts data/opr/OPR_2026_06_18_00_00_00.csv
 
 С v0.3.27 кнопка «Загрузить данные» вызывает Server Action (`startImportFromUi`) — secret в браузере не нужен. `POST /api/import` по-прежнему требует `X-Import-Secret`, если `IMPORT_SECRET` задан (curl, cron scheduler).
 
-### Нет контейнера `pstn_scheduler`
+### Нет контейнера `finenumbers-pstn-scheduler`
 
-Если `docker ps` показывает только `pstn_app` и `pstn_postgres`, а `IMPORT_SECRET=EMPTY` на app:
+Если `docker ps` показывает только `finenumbers-pstn-app` и `finenumbers-pstn-postgres`, а `IMPORT_SECRET=EMPTY` на app:
 
 1. Portainer → **Stacks** → `pstn` → **Editor** (или **Environment variables**).
 2. В блок **Environment variables** добавьте строку (не комментарий):
@@ -352,8 +352,8 @@ tsx scripts/import-opr-csv.ts data/opr/OPR_2026_06_18_00_00_00.csv
 3. **Update the stack** / **Pull and redeploy** (не Restart отдельного контейнера).
 4. Проверка:
    ```bash
-   docker ps --filter name=pstn_scheduler
-   docker exec pstn_app sh -c 'test -n "$IMPORT_SECRET" && echo SET || echo EMPTY'
+   docker ps --filter name=finenumbers-pstn-scheduler
+   docker exec finenumbers-pstn-app sh -c 'test -n "$IMPORT_SECRET" && echo SET || echo EMPTY'
    ```
 
 Без `IMPORT_SECRET` compose **не создаёт** сервис scheduler (`:?` validation). Автозагрузка не работает.
@@ -402,7 +402,7 @@ curl -s http://127.0.0.1:5555/api/health | jq .
 # version должна совпадать с последним GitHub release
 ```
 
-2. Тег образа: `docker inspect pstn_app --format '{{.Config.Image}}'` и digest после `docker pull ghcr.io/finenumbers/pstn:latest`.
+2. Тег образа: `docker inspect finenumbers-pstn-app --format '{{.Config.Image}}'` и digest после `docker pull ghcr.io/finenumbers/pstn:latest`.
 
 3. Логи контейнера при старте: строка `[pstn] APP_VERSION=... APP_REVISION=...`.
 
@@ -416,7 +416,7 @@ docker compose -f docker-compose.portainer.yml up -d --force-recreate app
 ```
 
 ```bash
-docker inspect pstn_app --format '{{.Config.Image}}'
+docker inspect finenumbers-pstn-app --format '{{.Config.Image}}'
 # ghcr.io/finenumbers/pstn:latest
 ```
 
