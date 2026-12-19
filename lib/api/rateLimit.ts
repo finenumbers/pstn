@@ -3,11 +3,26 @@ export interface RateLimitConfig {
   windowMs: number;
 }
 
+export const RATE_LIMIT_MAX_BUCKETS = 10_000;
+export const RATE_LIMIT_SWEEP_INTERVAL_MS = 60_000;
+const CAPACITY_SWEEP_COOLDOWN_MS = 1_000;
+
 interface WindowEntry {
   timestamps: number[];
+  expiresAt: number;
 }
 
 const buckets = new Map<string, WindowEntry>();
+let lastSweepAt: number | null = null;
+
+function sweepExpiredBuckets(now: number): void {
+  for (const [bucketKey, entry] of buckets) {
+    if (entry.expiresAt <= now) {
+      buckets.delete(bucketKey);
+    }
+  }
+  lastSweepAt = now;
+}
 
 /** Parse env like `10/60000` → max requests per windowMs. */
 export function parseRateLimitEnv(
@@ -31,9 +46,29 @@ export function checkRateLimit(
   config: RateLimitConfig,
   now = Date.now()
 ): { allowed: boolean; retryAfterSec: number } {
+  if (lastSweepAt === null) {
+    lastSweepAt = now;
+  } else if (now - lastSweepAt >= RATE_LIMIT_SWEEP_INTERVAL_MS) {
+    sweepExpiredBuckets(now);
+  }
+
   let entry = buckets.get(key);
-  if (!entry) {
-    entry = { timestamps: [] };
+  if (entry) {
+    // Refresh Map insertion order (LRU) so active keys are not evicted before idle ones
+    buckets.delete(key);
+    buckets.set(key, entry);
+  } else {
+    if (buckets.size >= RATE_LIMIT_MAX_BUCKETS) {
+      if (lastSweepAt === null || now - lastSweepAt >= CAPACITY_SWEEP_COOLDOWN_MS) {
+        sweepExpiredBuckets(now);
+      }
+      while (buckets.size >= RATE_LIMIT_MAX_BUCKETS) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey === undefined) break;
+        buckets.delete(oldestKey);
+      }
+    }
+    entry = { timestamps: [], expiresAt: now + config.windowMs };
     buckets.set(key, entry);
   }
 
@@ -42,6 +77,8 @@ export function checkRateLimit(
 
   if (entry.timestamps.length >= config.maxRequests) {
     const oldest = entry.timestamps[0]!;
+    const latest = entry.timestamps[entry.timestamps.length - 1]!;
+    entry.expiresAt = latest + config.windowMs;
     const retryAfterMs = Math.max(0, oldest + config.windowMs - now);
     return {
       allowed: false,
@@ -50,11 +87,17 @@ export function checkRateLimit(
   }
 
   entry.timestamps.push(now);
+  entry.expiresAt = now + config.windowMs;
   return { allowed: true, retryAfterSec: 0 };
 }
 
 export function resetRateLimitBucketsForTests(): void {
   buckets.clear();
+  lastSweepAt = null;
+}
+
+export function getRateLimitBucketCountForTests(): number {
+  return buckets.size;
 }
 
 export const RATE_LIMIT_DEFAULTS = {

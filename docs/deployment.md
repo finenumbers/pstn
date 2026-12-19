@@ -201,9 +201,9 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 `IMPORT_SECRET` **обязателен** для scheduler (compose validation `:?`). В production stack secret задаётся и на **app**, и на **scheduler**.
 
-UI «Загрузить данные» **не отправляет** `X-Import-Secret` → при заданном secret на app кнопка возвращает **401**. Cron при этом работает.
+С v0.3.27 кнопка «Загрузить данные» и опрос статуса в UI работают через Next.js Server Actions (`startImportFromUi` / `getImportStatusFromUi` в [`app/actions/import.ts`](../app/actions/import.ts)) — секрет в браузере не нужен, UI и cron работают одновременно.
 
-**Workarounds для manual import:** curl с header, NPM inject header, или убрать secret только на app (см. [operations.md](operations.md#ui-import-не-работает-при-import_secret)).
+Внешние HTTP-вызовы `POST /api/import` и `GET /api/import/status` (cron scheduler, curl) при заданном `IMPORT_SECRET` по-прежнему требуют заголовок `X-Import-Secret` (см. [operations.md](operations.md#ui-import-и-import_secret)).
 
 Подробнее: [import-and-datasets.md](import-and-datasets.md).
 

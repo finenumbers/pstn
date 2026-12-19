@@ -144,19 +144,20 @@ X-Api-Key: <EXTERNAL_API_KEY>
 
 ### Модель аутентификации import
 
-| Сценарий | Проверка | `IMPORT_SECRET` |
-|----------|----------|-----------------|
-| UI «Загрузить данные» (`triggeredBy: manual`) | `checkImportAuthorization` | Если **не задан** — OK. Если задан — UI **не шлёт header** → **401** |
+| Сценарий | Механизм / проверка | `IMPORT_SECRET` |
+|----------|---------------------|-----------------|
+| UI «Загрузить данные» (v0.3.27+) | Server Actions `startImportFromUi`, `getImportStatusFromUi` ([`app/actions/import.ts`](../app/actions/import.ts)) | Не нужен в браузере; работает одновременно с `IMPORT_SECRET` на app (защита периметром NPM) |
+| External `POST /api/import` (`triggeredBy: manual`) | `checkImportAuthorization` | Если задан — требуется `X-Import-Secret`; если не задан — OK |
 | Cron scheduler (`triggeredBy: cron`) | `requireImportSecret` | **Обязателен**; без secret cron всегда 401 |
-| `GET /api/import/status` | `checkImportAuthorization` | Как manual |
+| `GET /api/import/status` | `checkImportAuthorization` | Как external manual POST (`X-Import-Secret`, если secret задан) |
 
-Реализация: [`lib/api/importAuth.ts`](../lib/api/importAuth.ts), timing-safe compare через [`lib/api/safeEqual.ts`](../lib/api/safeEqual.ts).
+Реализация HTTP auth: [`lib/api/importAuth.ts`](../lib/api/importAuth.ts), timing-safe compare через [`lib/api/safeEqual.ts`](../lib/api/safeEqual.ts).
 
-### Конфликт production (scheduler + UI)
+### Production (scheduler + UI)
 
-Standard prod stack задаёт `IMPORT_SECRET` на **app** и **scheduler** (compose validation). Cron работает; кнопка «Загрузить данные» в UI — **нет**.
+Standard prod stack задаёт `IMPORT_SECRET` на **app** и **scheduler** (compose validation `:?`). С v0.3.27 кнопка «Загрузить данные» и опрос статуса в UI работают через Next.js Server Actions ([`app/actions/import.ts`](../app/actions/import.ts)), не передавая секрет в браузер, поэтому UI и cron scheduler работают одновременно без конфликтов.
 
-Workarounds: curl с `X-Import-Secret`, NPM inject header, убрать secret только на app. Подробнее: [import-and-datasets.md](import-and-datasets.md), [operations.md](operations.md).
+`POST /api/import` и `GET /api/import/status` для внешних скриптов/curl и cron по-прежнему требуют заголовок `X-Import-Secret`. Подробнее: [import-and-datasets.md](import-and-datasets.md), [operations.md](operations.md#ui-import-и-import_secret).
 
 ### Diff snapshots и perimeter
 
@@ -232,7 +233,7 @@ External lookup API сохраняет англоязычные сообщени
 - [ ] Сильный `POSTGRES_PASSWORD`, не default
 - [ ] `EXTERNAL_API_BASE_URL` задан для корректных curl-примеров
 - [ ] Rate limits на NPM **и** проверка in-app 429 на export/lookup/import
-- [ ] При `IMPORT_SECRET` на app: manual UI import не работает — используйте curl или workaround ([operations.md](operations.md))
+- [ ] `IMPORT_SECRET` задан одинаково на **app** и **scheduler** (UI работает через Server Actions, cron и curl — через `X-Import-Secret`; см. [operations.md](operations.md#ui-import-и-import_secret))
 - [ ] `/api/health` не exposed публично без необходимости
 - [ ] Backup БД настроен ([operations.md](operations.md))
 - [ ] Ключ lookup сохранён в password manager после первого deploy

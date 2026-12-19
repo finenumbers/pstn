@@ -2,6 +2,9 @@
   "name": "pstn-analytics",
   "version": "0.3.46",
   "private": true,
+  "engines": {
+    "node": ">=20"
+  },
   "author": "Finenumbers <apps@finenumbers.com>",
   "homepage": "https://github.com/finenumbers/pstn#readme",
   "repository": {
@@ -73,12 +76,8 @@
   },
   "overrides": {
     "brace-expansion": "^5.0.12",
-    "js-yaml": "4.3.2",
-    "nanoid": "^3.3.18",
-    "uuid": "^11.1.1",
     "postcss": "^8.5.18",
-    "sharp": "0.35.5",
-    "source-map-js": "^1.2.2",
-    "vite": "^7.3.7"
+    "unzipper": "^0.12.5",
+    "uuid": "^11.1.1"
   }
 }

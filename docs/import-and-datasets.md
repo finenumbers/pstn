@@ -363,7 +363,7 @@ curl -s "http://127.0.0.1:5555/api/import/status?jobId=<uuid>"
 ### Конфигурация
 
 - Образ: `alpine:3.21` + `curl` + `crond`
-- Entrypoint: [`scripts/scheduler-entrypoint.sh`](../scripts/scheduler-entrypoint.sh) (volume mount)
+- Entrypoint: в [`docker-compose.prod.yml`](../docker-compose.prod.yml) — [`scripts/scheduler-entrypoint.sh`](../scripts/scheduler-entrypoint.sh) (volume mount); в [`docker-compose.portainer.yml`](../docker-compose.portainer.yml) скрипт встроен inline (self-contained, без bind mounts с хоста)
 - `CRON_TZ=Europe/Moscow`
 - Расписание: **`0 18 * * *`** (ежедневно 18:00 MSK)
 - Скрипт: `/usr/local/bin/pstn-cron-import.sh`
